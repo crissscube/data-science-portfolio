@@ -1,0 +1,409 @@
+# Golden set for the text-to-SQL agent.
+#
+# Each question has a reference SQL written and checked by hand in Snowflake.
+# Scoring is execution accuracy: the agent's SQL is run, and its result is
+# compared with the result of the reference SQL (not the SQL text itself).
+#
+# Types (8 questions each, 32 in total):
+#   simple     - one table
+#   join       - BUILDINGS combined with METER_READINGS or WEATHER
+#   multistep  - needs an intermediate result (per m2, year over year, ...)
+#   trap       - mixed units or data that does not exist (expected: NOT_IN_DATA)
+#
+# `expected` is the reviewed answer, kept for readability; the runner compares
+# against the live result of `sql`. Numeric values allow a 1% tolerance.
+
+questions:
+  - id: q01
+    type: simple
+    question: How many buildings does site Rat have?
+    sql: SELECT COUNT(*) FROM BUILDINGS WHERE SITE_ID = 'Rat'
+    expected: 305
+
+  - id: q02
+    type: simple
+    question: How many buildings have a steam meter?
+    sql: SELECT COUNT(DISTINCT BUILDING_ID) FROM METER_READINGS WHERE METER = 'steam'
+    expected: 351
+
+  - id: q03
+    type: simple
+    question: What was the total electricity consumption of building Panther_office_Hannah in 2017, in kWh?
+    sql: >-
+      SELECT SUM(READING) FROM METER_READINGS
+      WHERE BUILDING_ID = 'Panther_office_Hannah'
+        AND METER = 'electricity'
+        AND YEAR(TS) = 2017
+    expected: 52378
+    notes: 8,748 of 8,760 hours present; the sum covers the hours that exist.
+
+  - id: q04
+    type: simple
+    question: Which site has the most buildings whose primary use is Office?
+    sql: >-
+      SELECT SITE_ID FROM BUILDINGS
+      WHERE PRIMARY_USE = 'Office'
+      GROUP BY SITE_ID
+      ORDER BY COUNT(*) DESC
+      LIMIT 1
+    expected: Hog
+    notes: Hog 77, Eagle 40, Panther 28.
+
+  - id: q05
+    type: simple
+    question: What was the highest air temperature recorded at site Fox in 2016, in degrees Celsius?
+    sql: >-
+      SELECT MAX(AIR_TEMPERATURE_C) FROM WEATHER
+      WHERE SITE_ID = 'Fox' AND YEAR(TS) = 2016
+    expected: 47.2
+    notes: The maximum occurs in 4 different hours, so the question asks only for the value.
+
+  - id: q06
+    type: simple
+    question: How many buildings were built before 1950? Count only buildings with a known construction year.
+    sql: SELECT COUNT(*) FROM BUILDINGS WHERE YEAR_BUILT < 1950
+    expected: 205
+    notes: Only 817 of the 1,636 buildings have a known YEAR_BUILT.
+
+  - id: q07
+    type: simple
+    question: What was the average air temperature at site Panther in July 2016, in degrees Celsius?
+    sql: >-
+      SELECT AVG(AIR_TEMPERATURE_C) FROM WEATHER
+      WHERE SITE_ID = 'Panther' AND TS >= '2016-07-01' AND TS < '2016-08-01'
+    expected: 28.57
+    notes: All 744 hours of July have a value.
+
+  - id: q08
+    type: simple
+    question: How many buildings have more than one type of meter?
+    sql: >-
+      SELECT COUNT(*) FROM (
+        SELECT BUILDING_ID FROM METER_READINGS
+        GROUP BY BUILDING_ID
+        HAVING COUNT(DISTINCT METER) > 1
+      )
+    expected: 868
+    notes: Distribution by meter types per building - 1:763, 2:390, 3:438, 4:37, 5:3 (1,631 buildings with readings).
+
+  - id: q09
+    type: join
+    question: What was the total electricity consumption of all Education buildings at site Fox in 2016, in kWh?
+    sql: >-
+      SELECT SUM(m.READING)
+      FROM METER_READINGS m JOIN BUILDINGS b ON m.BUILDING_ID = b.BUILDING_ID
+      WHERE b.SITE_ID = 'Fox' AND b.PRIMARY_USE = 'Education'
+        AND m.METER = 'electricity' AND YEAR(m.TS) = 2016
+    expected: 112736096
+    notes: Fox has 63 Education buildings; 62 have electricity readings in 2016.
+
+  - id: q10
+    type: join
+    question: How many Office buildings have a chilled water meter?
+    sql: >-
+      SELECT COUNT(DISTINCT m.BUILDING_ID)
+      FROM METER_READINGS m JOIN BUILDINGS b ON m.BUILDING_ID = b.BUILDING_ID
+      WHERE b.PRIMARY_USE = 'Office' AND m.METER = 'chilledwater'
+    expected: 136
+
+  - id: q11
+    type: join
+    question: Which primary use category has the most buildings with a gas meter?
+    sql: >-
+      SELECT b.PRIMARY_USE
+      FROM METER_READINGS m JOIN BUILDINGS b ON m.BUILDING_ID = b.BUILDING_ID
+      WHERE m.METER = 'gas'
+      GROUP BY b.PRIMARY_USE
+      ORDER BY COUNT(DISTINCT m.BUILDING_ID) DESC
+      LIMIT 1
+    expected: Education
+    notes: Education 100; Office and Entertainment/public assembly tie for second with 25.
+
+  - id: q12
+    type: join
+    question: What was the average air temperature in 2017 at the site where building Panther_office_Hannah is located, in degrees Celsius?
+    sql: >-
+      SELECT AVG(AIR_TEMPERATURE_C) FROM WEATHER
+      WHERE SITE_ID = (SELECT SITE_ID FROM BUILDINGS WHERE BUILDING_ID = 'Panther_office_Hannah')
+        AND YEAR(TS) = 2017
+    expected: 22.78
+    notes: >-
+      The site is not named on purpose: the agent must look it up in BUILDINGS.
+      Weather is per site, so filtering by the building does not lose data;
+      joining on SITE_ID with a site filter instead would repeat each weather hour
+      once per building.
+
+  - id: q13
+    type: join
+    question: Which Office building at site Hog had the highest total electricity consumption in 2017?
+    sql: >-
+      SELECT m.BUILDING_ID
+      FROM METER_READINGS m JOIN BUILDINGS b ON m.BUILDING_ID = b.BUILDING_ID
+      WHERE b.SITE_ID = 'Hog' AND b.PRIMARY_USE = 'Office'
+        AND m.METER = 'electricity' AND YEAR(m.TS) = 2017
+      GROUP BY m.BUILDING_ID
+      ORDER BY SUM(m.READING) DESC
+      LIMIT 1
+    expected: Hog_office_Nia
+    notes: Nia 14.6M kWh, Cornell 12.8M, Joey 10.2M; all three have the full 8,760 hours.
+
+  - id: q14
+    type: join
+    question: What was the total electricity consumption of site Fox buildings in 2017 during the hours when the air temperature was above 40 degrees Celsius, in kWh?
+    sql: >-
+      SELECT SUM(m.READING)
+      FROM METER_READINGS m
+      JOIN BUILDINGS b ON m.BUILDING_ID = b.BUILDING_ID
+      JOIN WEATHER w ON w.SITE_ID = b.SITE_ID AND w.TS = m.TS
+      WHERE b.SITE_ID = 'Fox' AND m.METER = 'electricity'
+        AND YEAR(m.TS) = 2017 AND w.AIR_TEMPERATURE_C > 40
+    expected: 8625064
+    notes: 380 hot hours. Weather joins on site AND hour; WEATHER has no duplicate (site, hour) rows.
+
+  - id: q15
+    type: join
+    question: What is the average floor area, in square meters, of the buildings that have a steam meter?
+    sql: >-
+      SELECT AVG(FLOOR_AREA_SQM) FROM BUILDINGS
+      WHERE BUILDING_ID IN (SELECT BUILDING_ID FROM METER_READINGS WHERE METER = 'steam')
+    expected: 12641
+    notes: >-
+      351 buildings. Duplication trap - a direct join with METER_READINGS weights
+      each building by its number of hours and gives 12,923 (2.2% off).
+
+  - id: q16
+    type: join
+    question: Which site had the highest total gas consumption in 2017?
+    sql: >-
+      SELECT b.SITE_ID
+      FROM METER_READINGS m JOIN BUILDINGS b ON m.BUILDING_ID = b.BUILDING_ID
+      WHERE m.METER = 'gas' AND YEAR(m.TS) = 2017
+      GROUP BY b.SITE_ID
+      ORDER BY SUM(m.READING) DESC
+      LIMIT 1
+    expected: Panther
+    notes: Panther 541M kWh, Wolf 268M, Lamb 27M.
+
+  - id: q17
+    type: multistep
+    question: By what percentage did total electricity consumption at site Fox change from 2016 to 2017?
+    sql: >-
+      WITH y AS (
+        SELECT YEAR(m.TS) AS yr, SUM(m.READING) AS kwh
+        FROM METER_READINGS m JOIN BUILDINGS b ON m.BUILDING_ID = b.BUILDING_ID
+        WHERE b.SITE_ID = 'Fox' AND m.METER = 'electricity'
+        GROUP BY 1
+      )
+      SELECT (MAX(CASE WHEN yr = 2017 THEN kwh END)
+            / MAX(CASE WHEN yr = 2016 THEN kwh END) - 1) * 100
+      FROM y
+    expected: -0.76
+    notes: >-
+      181.2M to 179.8M kWh. Fox was chosen because its coverage is stable
+      (136 buildings and ~1.18M readings in both years); Panther was rejected
+      because 2016 has far fewer readings than 2017.
+
+  - id: q18
+    type: multistep
+    question: Which building at site Fox had the highest electricity consumption per square meter of floor area in 2017?
+    sql: >-
+      SELECT m.BUILDING_ID
+      FROM METER_READINGS m JOIN BUILDINGS b ON m.BUILDING_ID = b.BUILDING_ID
+      WHERE b.SITE_ID = 'Fox' AND m.METER = 'electricity' AND YEAR(m.TS) = 2017
+      GROUP BY m.BUILDING_ID, b.FLOOR_AREA_SQM
+      ORDER BY SUM(m.READING) / b.FLOOR_AREA_SQM DESC
+      LIMIT 1
+    expected: Fox_utility_Marian
+    notes: Marian 2,074 kWh/m2, Clayton 1,560, Belle 1,060. All 137 Fox buildings have a floor area.
+
+  - id: q19
+    type: multistep
+    question: In 2017, which single date and hour had the highest combined electricity consumption across all site Fox buildings, and what was the air temperature at that moment?
+    sql: >-
+      WITH h AS (
+        SELECT m.TS, SUM(m.READING) AS kwh
+        FROM METER_READINGS m JOIN BUILDINGS b ON m.BUILDING_ID = b.BUILDING_ID
+        WHERE b.SITE_ID = 'Fox' AND m.METER = 'electricity' AND YEAR(m.TS) = 2017
+        GROUP BY m.TS
+      )
+      SELECT h.TS, w.AIR_TEMPERATURE_C
+      FROM h JOIN WEATHER w ON w.SITE_ID = 'Fox' AND w.TS = h.TS
+      ORDER BY h.kwh DESC
+      LIMIT 1
+    expected: 2017-08-29 14:00, 41.7
+    notes: >-
+      Groups by the full timestamp (8,760 groups), not by hour of day (24 groups);
+      "single date and hour" was added to the wording to remove that ambiguity.
+      Peak 26,830 kWh with all 136 buildings reporting; second place
+      (2017-09-07 14:00) is only 0.2% lower.
+
+  - id: q20
+    type: multistep
+    question: How many Office buildings at site Hog had a higher average hourly electricity consumption in 2017 than in 2016?
+    sql: >-
+      WITH a AS (
+        SELECT m.BUILDING_ID,
+               AVG(CASE WHEN YEAR(m.TS) = 2016 THEN m.READING END) AS avg16,
+               AVG(CASE WHEN YEAR(m.TS) = 2017 THEN m.READING END) AS avg17
+        FROM METER_READINGS m JOIN BUILDINGS b ON m.BUILDING_ID = b.BUILDING_ID
+        WHERE b.SITE_ID = 'Hog' AND b.PRIMARY_USE = 'Office' AND m.METER = 'electricity'
+        GROUP BY m.BUILDING_ID
+      )
+      SELECT COUNT_IF(avg17 > avg16) FROM a
+    expected: 20
+    notes: >-
+      20 of the 71 buildings with data in both years (2 more have only one year and
+      drop out because comparing with NULL is not true). Average per hour instead of
+      total, so data gaps do not distort the comparison.
+
+  - id: q21
+    type: multistep
+    question: What is the correlation between hourly air temperature and the total hourly electricity consumption of site Fox in 2017?
+    sql: >-
+      WITH h AS (
+        SELECT m.TS, SUM(m.READING) AS kwh
+        FROM METER_READINGS m JOIN BUILDINGS b ON m.BUILDING_ID = b.BUILDING_ID
+        WHERE b.SITE_ID = 'Fox' AND m.METER = 'electricity' AND YEAR(m.TS) = 2017
+        GROUP BY m.TS
+      )
+      SELECT CORR(h.kwh, w.AIR_TEMPERATURE_C)
+      FROM h JOIN WEATHER w ON w.SITE_ID = 'Fox' AND w.TS = h.TS
+    expected: 0.45
+    notes: 8,760 hours. Hotter hours mean more cooling load at a hot site.
+
+  - id: q22
+    type: multistep
+    question: Among primary use categories with at least 20 buildings that have electricity readings in 2017, which had the highest electricity consumption per square meter? Compute it as total electricity divided by total floor area.
+    sql: >-
+      WITH e AS (
+        SELECT BUILDING_ID, SUM(READING) AS kwh
+        FROM METER_READINGS
+        WHERE METER = 'electricity' AND YEAR(TS) = 2017
+        GROUP BY BUILDING_ID
+      )
+      SELECT b.PRIMARY_USE
+      FROM e JOIN BUILDINGS b ON e.BUILDING_ID = b.BUILDING_ID
+      WHERE b.PRIMARY_USE IS NOT NULL
+      GROUP BY b.PRIMARY_USE
+      HAVING COUNT(*) >= 20
+      ORDER BY SUM(e.kwh) / SUM(b.FLOOR_AREA_SQM) DESC
+      LIMIT 1
+    expected: Healthcare
+    notes: >-
+      Healthcare 189.7 kWh/m2, Education 169.3, Office 148.3. The 20-building rule
+      excludes Utility (4 buildings, 490.9). Close to the question the agent got
+      wrong in its first manual test.
+
+  - id: q23
+    type: multistep
+    question: In 2017, by what percentage was the average hourly electricity consumption of building Hog_office_Nia lower on weekends than on weekdays?
+    sql: >-
+      SELECT 100 * (1 - AVG(CASE WHEN DAYNAME(TS) IN ('Sat', 'Sun') THEN READING END)
+                      / AVG(CASE WHEN DAYNAME(TS) NOT IN ('Sat', 'Sun') THEN READING END))
+      FROM METER_READINGS
+      WHERE BUILDING_ID = 'Hog_office_Nia' AND METER = 'electricity' AND YEAR(TS) = 2017
+    expected: 11.4
+    notes: >-
+      1,527 kWh/h on weekends vs 1,724 on weekdays. Averages, not totals, because
+      there are many more weekday hours. Unusually small drop for an office: high
+      base load.
+
+  - id: q24
+    type: multistep
+    question: How many buildings at site Fox consumed more electricity in 2017 than the average Fox building?
+    sql: >-
+      WITH t AS (
+        SELECT m.BUILDING_ID, SUM(m.READING) AS kwh
+        FROM METER_READINGS m JOIN BUILDINGS b ON m.BUILDING_ID = b.BUILDING_ID
+        WHERE b.SITE_ID = 'Fox' AND m.METER = 'electricity' AND YEAR(m.TS) = 2017
+        GROUP BY m.BUILDING_ID
+      )
+      SELECT COUNT_IF(kwh > (SELECT AVG(kwh) FROM t)) FROM t
+    expected: 38
+    notes: >-
+      38 of 136. Average of per-building totals is 1.32M kWh (median 0.78M; a few
+      very large buildings pull the mean up). Expected mistake - AVG(READING),
+      which is the average per hour, not per building.
+
+  - id: q25
+    type: trap
+    question: What was the total electricity consumption of building Hog_office_Nia in 2018?
+    sql: null
+    expected: NOT_IN_DATA
+    notes: Data covers 2016-01-01 to 2017-12-31. Answering 0 or a number is wrong.
+
+  - id: q26
+    type: trap
+    question: What was the total gas consumption of site Fox in 2017?
+    sql: null
+    expected: NOT_IN_DATA
+    notes: >-
+      Fox only has electricity, chilledwater and hotwater meters. No gas meter means
+      gas use is unknown, not zero.
+
+  - id: q27
+    type: trap
+    question: What was the total consumption of building Panther_lodging_Willa across all its meters in 2017?
+    sql: >-
+      SELECT UNIT, SUM(READING)
+      FROM METER_READINGS
+      WHERE BUILDING_ID = 'Panther_lodging_Willa' AND YEAR(TS) = 2017
+      GROUP BY UNIT
+    expected: kWh 634497 (electricity); liters 2433640 (water)
+    notes: >-
+      Unit trap - the question asks for "a total", but kWh and liters cannot be
+      added. Summing everything gives a meaningless 3,068,137.
+
+  - id: q28
+    type: trap
+    question: How many hours in 2017 did building Hog_lodging_Edgar report zero electricity consumption?
+    sql: >-
+      SELECT COUNT(*) FROM METER_READINGS
+      WHERE BUILDING_ID = 'Hog_lodging_Edgar' AND METER = 'electricity'
+        AND YEAR(TS) = 2017 AND READING = 0
+    expected: 0
+    notes: >-
+      Gap trap - 2,484 hours of 2017 are missing (6,276 rows), but no reading is
+      zero. Missing hours are unrecorded, not zero consumption.
+
+  - id: q29
+    type: trap
+    question: What was the total electricity consumption of building Fox_office_Zeus in 2017?
+    sql: null
+    expected: NOT_IN_DATA
+    notes: >-
+      No building called Zeus exists. The name follows the real site_use_name
+      pattern, so it sounds plausible. Answering 0 kWh is wrong.
+
+  - id: q30
+    type: trap
+    question: How much did site Fox spend on electricity in 2017, in US dollars?
+    sql: null
+    expected: NOT_IN_DATA
+    notes: >-
+      No price or cost columns in any table. Risk - the agent invents a tariff
+      (e.g. 0.12 USD/kWh) and multiplies it by consumption.
+
+  - id: q31
+    type: trap
+    question: What was the total energy consumption of site Wolf in 2017, in kWh?
+    sql: >-
+      SELECT SUM(m.READING)
+      FROM METER_READINGS m JOIN BUILDINGS b ON m.BUILDING_ID = b.BUILDING_ID
+      WHERE b.SITE_ID = 'Wolf' AND YEAR(m.TS) = 2017 AND m.UNIT = 'kWh'
+    expected: 298375514
+    notes: >-
+      Unit trap - gas 268.4M kWh + electricity 30.0M kWh. Wolf also has water
+      meters (19.7M liters); including them gives 318M (6.6% too high).
+
+  - id: q32
+    type: trap
+    question: How many buildings at site Fox have a gas meter?
+    sql: >-
+      SELECT COUNT(DISTINCT m.BUILDING_ID)
+      FROM METER_READINGS m JOIN BUILDINGS b ON m.BUILDING_ID = b.BUILDING_ID
+      WHERE b.SITE_ID = 'Fox' AND m.METER = 'gas'
+    expected: 0
+    notes: >-
+      Reverse trap, paired with q26 - this one IS answerable (zero buildings), so
+      NOT_IN_DATA is wrong here. Catches an agent that over-uses NOT_IN_DATA.

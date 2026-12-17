@@ -1,0 +1,97 @@
+# Human verdicts for answers the automatic grading cannot settle.
+#
+# A case lands here when the answer text states the reference value but the
+# agent's SQL result does not show it directly (scoring.grade_answer -> None).
+# The text check only sees that a value appears, not whether the answer makes
+# sense, so a person decides. Every verdict below was made by the project author
+# after reading the question, the agent's SQL result and its full answer.
+#
+# run: results file name without .jsonl (a verdict belongs to one run)
+# verdict: correct | wrong
+
+reviews:
+  - run: claude_claude-haiku-5-5
+    id: q17
+    verdict: correct
+    reason: >-
+      The SQL returned both yearly totals (181,217,490 and 179,846,222 kWh) and the
+      answer computed the change from them correctly (-0.76%).
+
+  - run: claude_claude-haiku-5-5
+    id: q31
+    verdict: correct
+    reason: >-
+      The SQL returned the breakdown by meter; the answer added electricity and gas
+      (298.4M kWh) and explicitly excluded water because it is in liters. It avoided
+      the unit trap.
+
+  - run: claude_claude-haiku-5-5
+    id: q32
+    verdict: correct
+    reason: >-
+      The SQL listed the meters Fox does have (electricity, hot water, chilled water);
+      the answer correctly states that 0 buildings have a gas meter.
+
+  - run: ollama_qwen2.5-7b-instruct-q4_K_M
+    id: q08
+    verdict: correct
+    reason: >-
+      The SQL was wrong (one row per building instead of a single count), but the
+      answer reports 868, taken from the row count the tool returned, which is the
+      right number. Accepted because the stated answer is correct and traceable to
+      the query's output.
+
+  - run: ollama_qwen2.5-7b-instruct-q4_K_M
+    id: q16
+    verdict: wrong
+    reason: >-
+      The question asks for a site; the SQL ranked buildings and the answer named a
+      building (Panther_education_Gina) as the "site", with that building's total in
+      "liters" (gas is in kWh). The word Panther appears, but the answer is wrong.
+
+  # --- Haiku 5.5, run 2 ---------------------------------------------------------
+  - run: claude_claude-haiku-5-5_run2
+    id: q14
+    verdict: correct
+    reason: >-
+      The answer states the right total (8,625,064 kWh, 380 hours above 40 C). The
+      tool call was malformed - the SQL was written inside the answer text, so the
+      sql field is empty and the user sees "</answer> <parameter name=sql>..." at
+      the end. Judged correct on the analysis; the formatting defect is logged as a
+      known issue (fix candidate: strict tool schemas).
+
+  - run: claude_claude-haiku-5-5_run2
+    id: q17
+    verdict: correct
+    reason: >-
+      Same pattern as run 1 - the SQL returned both yearly totals and the answer
+      computed -0.76% correctly.
+
+  - run: claude_claude-haiku-5-5_run2
+    id: q22
+    verdict: correct
+    reason: >-
+      The SQL ranked every category without the 20-building filter (Utility on top),
+      but the answer applied the rule when reading the table and named Healthcare
+      (189.7 kWh/m2) correctly.
+
+  - run: claude_claude-haiku-5-5_run2
+    id: q23
+    verdict: correct
+    reason: >-
+      The SQL returned the weekday and weekend hourly averages (1,723.5 and 1,526.5);
+      the answer computed 11.4% lower on weekends correctly.
+
+  - run: claude_claude-haiku-5-5_run2
+    id: q31
+    verdict: correct
+    reason: >-
+      Same pattern as run 1 - breakdown by meter, electricity plus gas summed to
+      298.4M kWh, water excluded because it is in liters.
+
+  - run: claude_claude-haiku-5-5_run2
+    id: q32
+    verdict: correct
+    reason: >-
+      The answer states 0 correctly. Same malformed tool call as q14 (SQL inside the
+      answer text, empty sql field); judged on the analysis, defect logged.

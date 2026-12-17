@@ -24,6 +24,7 @@ Data scientist with hands-on experience in exploratory data analysis, machine le
 | 08 | [Statistics for Data Science](08_statistics/) | Statistics | SciPy · statsmodels · Hypothesis Testing · A/B Testing · Bootstrap · Bayesian | ✅ Complete |
 | 09 | [NYC Taxi — Big Data Analytics](09_big_data/) | Big Data | PySpark · Spark SQL · Docker · Parquet | ✅ Complete |
 | 10 | [MLOps — Model Serving with FastAPI & Docker](10_mlops/) | MLOps | FastAPI · Docker · scikit-learn · joblib | ✅ Complete |
+| 13 | [Text-to-SQL LLM Agent on Snowflake](13_llm_agent/) | AI Engineering | Snowflake · Claude API · Ollama · tool calling · evals | ✅ Complete |
 
 ---
 
@@ -59,9 +60,10 @@ data-science-portfolio/
 ├── 07_deep_learning/     # CNN with PyTorch — digit recognition (99.5%+ accuracy)
 ├── 08_statistics/        # Statistical toolkit — hypothesis testing, A/B testing, regression, bootstrap, Bayesian
 ├── 09_big_data/          # PySpark on ~9.5M NYC taxi trips — Spark SQL + Docker
-└── 10_mlops/             # Model serving — FastAPI REST API containerized with Docker
+├── 10_mlops/             # Model serving — FastAPI REST API containerized with Docker
+└── 13_llm_agent/         # Text-to-SQL agent on Snowflake — hand-written loop, 32-question eval
 ```
 
 ---
 
-*Last updated: August 2026*
+*Last updated: December 2026*
