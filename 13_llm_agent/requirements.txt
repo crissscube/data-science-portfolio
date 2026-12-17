@@ -1,0 +1,18 @@
+# --- Data preparation ---
+requests>=2.31
+pandas>=2.0
+pyarrow>=15.0
+python-dotenv>=1.0
+
+# --- Warehouse ---
+snowflake-connector-python[pandas]>=3.10
+
+# --- LLM providers ---
+ollama>=0.4          # local model, free (development + most eval runs)
+anthropic>=2.18      # frontier model, paid (final comparison only); 2.x = API version 2026-10-21
+
+# --- Evaluation ---
+pyyaml>=6.0
+scipy>=1.11          # McNemar exact test via binomtest
+pytest>=8.0
+matplotlib>=3.8     # results chart (src/report.py)
